@@ -1,36 +1,34 @@
-name: Upstream merge diagnostics
+name: Upstream merge candidate
 on:
   push:
     branches: [sync/upstream-20261204]
     paths: [.github/workflows/upstream-sync-check.yml]
-  workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
-  diagnose:
+  merge:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          persist-credentials: false
-      - name: Inspect upstream merge
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Resolve known conflicts on isolated branch
         shell: bash
         run: |
           git config user.name "Upstream sync"
           git config user.email "sync@users.noreply.github.com"
           git fetch https://github.com/flizzywine/dsh-tavern.git main
-          git log --oneline FETCH_HEAD..HEAD > fork-commits.txt
-          git merge --no-commit --no-ff FETCH_HEAD || true
-          git status --short > merge-status.txt
-          git diff --name-only --diff-filter=U > conflicts.txt
-          git diff --cc > conflict-details.patch
-          cat conflicts.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: upstream-merge-diagnostics
-          path: |
-            fork-commits.txt
-            merge-status.txt
-            conflicts.txt
-            conflict-details.patch
+          git merge --no-commit --no-ff a10c92c439632268fabf3763545fc7f921ff4b51 || true
+          git rm android/apk/README.md android/apk/build.sh android/apk/prepare.py
+          git checkout --theirs android/setup.sh dsh-tavern-runtime.json
+          sed -i 's|flizzywine/dsh-tavern|hurt56631-ui/dsh-tavern|g' android/setup.sh
+          git add android/setup.sh dsh-tavern-runtime.json
+          test -z "$(git diff --name-only --diff-filter=U)"
+          git diff --cached --check
+          bash -n android/setup.sh
+          node --test tests/gemini-web-anonymous.test.mjs tests/gemini-web-dsh-adapter.test.mjs
+          git commit -m "Merge upstream candidate; native release migration pending"
+          git push origin HEAD:sync/upstream-20261204
