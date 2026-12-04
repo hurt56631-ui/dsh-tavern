@@ -1,0 +1,36 @@
+name: Upstream merge diagnostics
+on:
+  push:
+    branches: [sync/upstream-20261204]
+    paths: [.github/workflows/upstream-sync-check.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Inspect upstream merge
+        shell: bash
+        run: |
+          git config user.name "Upstream sync"
+          git config user.email "sync@users.noreply.github.com"
+          git fetch https://github.com/flizzywine/dsh-tavern.git main
+          git log --oneline FETCH_HEAD..HEAD > fork-commits.txt
+          git merge --no-commit --no-ff FETCH_HEAD || true
+          git status --short > merge-status.txt
+          git diff --name-only --diff-filter=U > conflicts.txt
+          git diff --cc > conflict-details.patch
+          cat conflicts.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: upstream-merge-diagnostics
+          path: |
+            fork-commits.txt
+            merge-status.txt
+            conflicts.txt
+            conflict-details.patch
